@@ -1,46 +1,86 @@
-name: Build original Anywhere IPA
+name: Build AnywhereX (sing-box 1.15.0-beta.1)
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/build-original-ipa.yml']
+    paths:
+      - '.github/workflows/build-original-ipa.yml'
+      - 'scripts/**'
   workflow_dispatch:
+    inputs:
+      base_package_identifier:
+        description: App bundle identifier authorized by signing profile
+        required: true
+        type: string
+        default: com.huangenxu.anywherex
+      app_group_identifier:
+        description: App Group authorized by signing profile
+        required: true
+        type: string
+        default: group.com.huangenxu.anywherex
 permissions:
   contents: read
 jobs:
   ipa:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
-      - name: Checkout unchanged upstream
+      - name: Checkout AnywhereX
         uses: actions/checkout@v4
         with:
-          repository: NodePassProject/Anywhere
-          ref: 8b1ec05bc5e0e2d4e477d9aced0b9832bbeff61d
-          path: upstream
           persist-credentials: false
-          submodules: recursive
-      - name: Select Xcode
+      - name: Show Apple toolchain
         run: |
           xcodebuild -version
           xcrun swift --version
-      - name: Compile device app (no tests)
-        working-directory: upstream
+      - name: Checkout paired latest upstream sources
         run: |
-          set -o pipefail
-          xcodebuild -project Anywhere.xcodeproj -scheme Anywhere -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/AnywhereBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee "$RUNNER_TEMP/build.log"
-      - name: Package unsigned IPA
+          set -euo pipefail
+          git init sing-box
+          git -C sing-box fetch --depth 1 https://github.com/SagerNet/sing-box.git f2f39e661e5cdc0afa08e5b5a35a2b8a0b736798
+          git -C sing-box checkout --detach FETCH_HEAD
+          git init sing-box-for-apple
+          git -C sing-box-for-apple remote add origin https://github.com/SagerNet/sing-box-for-apple.git
+          git -C sing-box-for-apple fetch --depth 1 origin 00bfe02b2529275b349a2e74f8fff9e672ecfb81
+          git -C sing-box-for-apple checkout --detach FETCH_HEAD
+          git -C sing-box-for-apple submodule update --init --recursive
+          git -C sing-box rev-parse HEAD
+          git -C sing-box-for-apple rev-parse HEAD
+      - name: Apply three-tab interface
+        run: python3 scripts/apply-interface.py
+      - name: Resolve Apple package dependencies
+        working-directory: sing-box-for-apple
+        run: xcodebuild -resolvePackageDependencies -project sing-box.xcodeproj -scheme SFI
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: sing-box/go.mod
+          cache-dependency-path: sing-box/go.sum
+      - name: Install pinned gomobile
+        working-directory: sing-box
         run: |
-          mkdir -p "$RUNNER_TEMP/package/Payload" "$RUNNER_TEMP/output"
-          ditto "$RUNNER_TEMP/AnywhereBuild/Build/Products/Release-iphoneos/Anywhere.app" "$RUNNER_TEMP/package/Payload/Anywhere.app"
-          cd "$RUNNER_TEMP/package"
-          ditto -c -k --sequesterRsrc Payload "$RUNNER_TEMP/output/Anywhere-original-8b1ec05b-unsigned.ipa"
-          cd "$RUNNER_TEMP/output"
-          shasum -a 256 *.ipa > SHA256SUMS.txt
-          printf '%s\n' 'https://github.com/NodePassProject/Anywhere/tree/8b1ec05bc5e0e2d4e477d9aced0b9832bbeff61d' > UPSTREAM.txt
+          go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.12
+          go install github.com/sagernet/gomobile/cmd/gobind@v0.1.12
+      - name: Compile upstream Libbox
+        working-directory: sing-box
+        run: go run ./cmd/internal/build_libbox -target apple -platform ios
+      - name: Archive unsigned iOS IPA (no tests)
+        env:
+          BASE_PACKAGE_IDENTIFIER: ${{ inputs.base_package_identifier || 'com.huangenxu.anywherex' }}
+          APP_GROUP_IDENTIFIER: ${{ inputs.app_group_identifier || 'group.com.huangenxu.anywherex' }}
+        run: |
+          chmod +x scripts/build-unsigned-ipa.sh
+          ./scripts/build-unsigned-ipa.sh sing-box-for-apple SFI
+          mv output/sing-box-unsigned.ipa output/AnywhereX-1.15.0-beta.1-unsigned.ipa
+          (cd output && shasum -a 256 *.ipa > SHA256SUMS.txt)
+          printf '%s\n' 'core=f2f39e661e5cdc0afa08e5b5a35a2b8a0b736798' 'apple=00bfe02b2529275b349a2e74f8fff9e672ecfb81' "builder=$GITHUB_SHA" > output/SOURCES.txt
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Anywhere-original-8b1ec05b-unsigned
-          path: ${{ runner.temp }}/output/
+          name: AnywhereX-1.15.0-beta.1-unsigned
+          path: |
+            output/*.ipa
+            output/*.txt
+            output/signing-entitlements/**
+            output/diagnostics/**
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
