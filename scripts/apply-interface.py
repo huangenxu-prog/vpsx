@@ -1,0 +1,469 @@
+from pathlib import Path
+
+root = Path("sing-box-for-apple")
+def edit(path, fn):
+    p = root / path
+    p.write_text(fn(p.read_text()))
+def one(s, a, b):
+    if s.count(a) != 1:
+        raise RuntimeError("Unexpected source anchor: " + a[:120])
+    return s.replace(a, b, 1)
+def section(s, a, b, replacement):
+    i = s.index(a)
+    j = s.index(b, i + len(a))
+    return s[:i] + replacement + s[j:]
+
+def main(s):
+    s=one(s, "    @State private var showGroups = false", "    @State private var showDiagnostics = false\n    @State private var diagnosticPage: NavigationPage = .logs\n    @State private var showGroups = false")
+    s=section(s, "    private var tabViewContent: some View {", "    private var sidebarPages:", '''    private var tabViewContent: some View {
+        TabView(selection: $selection) {
+            ForEach([NavigationPage.dashboard, .groups, .settings], id: \\.self) { page in
+                NavigationStackCompat {
+                    tabContent(for: page)
+                }
+                .tag(page)
+                .tabItem {
+                    switch page {
+                    case .dashboard: Label("连接", systemImage: "power")
+                    case .groups: Label("策略", systemImage: "square.3.layers.3d")
+                    default: Label("订阅", systemImage: "doc.text")
+                    }
+                }
+            }
+        }
+        .tint(Color(red: 0.52, green: 0.42, blue: 0.68))
+    }
+
+''')
+    s=section(s, "    @ViewBuilder\n    private var rootContent: some View {", "    var body: some View {", '''    private var rootContent: some View {
+        tabViewContent
+    }
+
+''')
+    s=section(s, "    @ViewBuilder\n    private func tabContent(for page: NavigationPage, accessoryInset: some View) -> some View {", "    private struct TabAccessoryContainer", '''    @ViewBuilder
+    private func tabContent(for page: NavigationPage) -> some View {
+        switch page {
+        case .dashboard:
+            DashboardView()
+                .navigationTitle("SingBox")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button { diagnosticPage = .logs; showDiagnostics = true } label: {
+                                Label("日志", systemImage: "list.bullet.rectangle")
+                            }
+                            Button { diagnosticPage = .connections; showDiagnostics = true } label: {
+                                Label("连接记录", systemImage: "list.bullet")
+                            }
+                            Button { diagnosticPage = .settings; showDiagnostics = true } label: {
+                                Label("高级设置", systemImage: "gearshape")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                    }
+                }
+        case .groups:
+            GroupListView()
+                .navigationTitle("策略")
+        default:
+            MinimalSubscriptionsView()
+                .navigationTitle("订阅")
+        }
+    }
+
+''')
+    s=one(s, "    private func sidebarPageContent(for page: NavigationPage, remoteControlInToolbar: Bool) -> some View {", "    @available(iOS 16.0, *)\n    private func sidebarPageContent(for page: NavigationPage, remoteControlInToolbar: Bool) -> some View {")
+    s=one(s, "            .sheet(isPresented: $showGroups) {", '''            .sheet(isPresented: $showDiagnostics) {
+                NavigationStackCompat {
+                    diagnosticPage.contentView
+                        .navigationTitle(diagnosticPage == .logs ? "日志" : diagnosticPage.title)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("完成") { showDiagnostics = false }
+                            }
+                        }
+                        .onAppear { environments.connect() }
+                }
+            }
+            .sheet(isPresented: $showGroups) {''')
+    s=s.replace("selection = .tools", "diagnosticPage = .tools; showDiagnostics = true")
+    s=s.replace("selection = .settings", "diagnosticPage = .settings; showDiagnostics = true")
+    return s
+edit("SFI/MainView.swift", main)
+
+def dashboard(s):
+    return one(s, '''                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        othersMenu
+                    }
+                }
+''', '')
+edit("ApplicationLibrary/Views/Dashboard/DashboardView.swift", dashboard)
+
+def power(s):
+    s=one(s, "    private let showsRuntimeDuration: Bool", "    private let minimalPower: Bool\n    private let showsRuntimeDuration: Bool")
+    s=one(s, "public init(showsRuntimeDuration: Bool = false) {\n        self.showsRuntimeDuration = showsRuntimeDuration", "public init(showsRuntimeDuration: Bool = false, minimalPower: Bool = false) {\n        self.minimalPower = minimalPower\n        self.showsRuntimeDuration = showsRuntimeDuration")
+    s=one(s, "ToggleConnectionButton(showsRuntimeDuration: showsRuntimeDuration)", "ToggleConnectionButton(showsRuntimeDuration: showsRuntimeDuration, minimalPower: minimalPower)")
+    s=one(s, "        let showsRuntimeDuration: Bool\n", "        let showsRuntimeDuration: Bool\n        let minimalPower: Bool\n")
+    s=one(s, "                } label: {\n                    #if os(iOS)", '''                } label: {
+                    if minimalPower {
+                        Image(systemName: "power")
+                            .font(.system(size: 46, weight: .medium))
+                            .foregroundStyle(profile.status.isConnectedStrict ? Color(red: 0.52, green: 0.42, blue: 0.68) : Color.secondary)
+                            .frame(width: 126, height: 126)
+                            .background(Color(red: 0.52, green: 0.42, blue: 0.68).opacity(0.10), in: Circle())
+                            .overlay(Circle().strokeBorder(Color(red: 0.52, green: 0.42, blue: 0.68).opacity(0.18), lineWidth: 1))
+                            .accessibilityLabel(profile.status.isConnected ? "断开连接" : "连接")
+                    } else {
+                    #if os(iOS)''')
+    s=one(s, "                    #endif\n                }\n                .labelStyle(.iconOnly)", "                    #endif\n                    }\n                }\n                .labelStyle(.iconOnly)")
+    return s
+edit("ApplicationLibrary/Views/Dashboard/Components/StartStopButton.swift", power)
+
+def overview(s):
+    s=one(s, "import Foundation\n", "import Foundation\nimport NetworkExtension\n")
+    s=one(s, "        WithPerceptionTracking {\n            Group {", """        WithPerceptionTracking {
+            #if os(iOS)
+            ScrollView {
+                VStack(spacing: 24) {
+                    VStack(spacing: 18) {
+                        StartStopButton(minimalPower: true)
+                            .buttonStyle(.plain)
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(profile.status == .connected ? Color.green : Color.secondary)
+                                .frame(width: 8, height: 8)
+                            Text(minimalStatus).font(.title2.weight(.semibold))
+                        }
+                    }
+                    .padding(.top, 38)
+                    .padding(.bottom, 10)
+                    HStack(spacing: 14) {
+                        Image(systemName: "doc.text").font(.title2)
+                            .foregroundStyle(Color(red: 0.52, green: 0.42, blue: 0.68))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("当前配置").font(.caption).foregroundStyle(.secondary)
+                            Text(profileList.first { $0.id == selectedProfileID }?.name ?? "未选择配置").font(.headline)
+                        }
+                        Spacer()
+                    }
+                    .padding(18)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
+                    MinimalTrafficCard(client: environments.commandClient, connected: profile.status.isConnectedStrict)
+                }
+                .padding(20)
+            }
+            .alert($coordinator.alert)
+            #else
+            Group {""")
+    s=one(s, "            .disabled(!Variant.screenshotMode && (!profile.status.isSwitchable || coordinator.reasserting))\n        }\n    }", """            .disabled(!Variant.screenshotMode && (!profile.status.isSwitchable || coordinator.reasserting))
+            #endif
+        }
+    }
+
+    #if os(iOS)
+    private var minimalStatus: String {
+        switch profile.status {
+        case .connected: return "已连接"
+        case .connecting: return "正在连接"
+        case .disconnecting: return "正在断开"
+        case .reasserting: return "正在重连"
+        default: return "未连接"
+        }
+    }
+    #endif""")
+    s += '''
+
+#if os(iOS)
+private struct MinimalTrafficCard: View {
+    let client: CommandClient
+    let connected: Bool
+    private let accent = Color(red: 0.52, green: 0.42, blue: 0.68)
+    var body: some View {
+        WithPerceptionTracking {
+            VStack(spacing: 16) {
+                HStack {
+                    if connected, let status = client.status, status.trafficAvailable {
+                        metric("arrow.down", "下载", rate: "\\(LibboxFormatBytes(status.downlink))/s")
+                        Divider()
+                        metric("arrow.up", "上传", rate: "\\(LibboxFormatBytes(status.uplink))/s")
+                    } else {
+                        metric("arrow.down", "下载", rate: "—")
+                        Divider()
+                        metric("arrow.up", "上传", rate: "—")
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                if connected && client.status?.trafficAvailable == true {
+                    let samples = client.downlinkHistory
+                    let peak = max(samples.max() ?? 0, 1)
+                    HStack(alignment: .bottom, spacing: 3) {
+                        ForEach(Array(samples.enumerated()), id: \\.offset) { _, value in
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(accent.opacity(0.30))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: max(2, 48 * value / peak))
+                        }
+                    }
+                    .frame(height: 48, alignment: .bottom)
+                    .accessibilityLabel("下载流量历史")
+                }
+            }
+            .padding(18)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
+        }
+    }
+
+    private func metric(_ symbol: String, _ title: String, rate: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(title, systemImage: symbol).font(.caption).foregroundStyle(accent)
+            Text(rate).font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+#endif
+'''
+    return s
+edit("ApplicationLibrary/Views/Dashboard/Overview/OverviewView.swift", overview)
+
+def groups(s):
+    s=one(s, "    @StateModel private var viewModel = GroupListViewModel()", """    @StateModel private var viewModel = GroupListViewModel()
+    #if os(iOS)
+    @State private var openedGroup: String?
+    #endif""")
+    s=one(s, "            VStack {\n                if viewModel.isLoading", """            Group {
+            #if os(iOS)
+                minimalGroups
+            #else
+            VStack {
+                if viewModel.isLoading""")
+    s=one(s, "            #if os(iOS)\n            .background", "            #endif\n            }\n            #if os(iOS)\n            .background")
+    s=s.rstrip()[:-1]+'''
+
+    #if os(iOS)
+    private var minimalGroups: some View {
+        ScrollView {
+            LazyVStack(spacing: 12) {
+                if !environments.commandClient.isConnected {
+                    Text("连接后显示策略组").foregroundStyle(.secondary).padding(.top, 40)
+                } else if viewModel.groups.isEmpty {
+                    Text("暂无策略组").foregroundStyle(.secondary).padding(.top, 40)
+                } else {
+                    ForEach(viewModel.groups, id: \\.tag) { group in
+                        VStack(alignment: .leading, spacing: 12) {
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.18)) {
+                                    openedGroup = openedGroup == group.tag ? nil : group.tag
+                                }
+                            } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: "square.3.layers.3d").font(.title3)
+                                        .foregroundStyle(Color(red: 0.52, green: 0.42, blue: 0.68))
+                                        .frame(width: 36)
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(group.tag).font(.headline).foregroundStyle(.primary)
+                                        HStack(spacing: 6) {
+                                            Text(group.selected.isEmpty ? "未选择" : group.selected)
+                                            if let item = group.items.first(where: { $0.tag == group.selected }), item.urlTestDelay > 0 {
+                                                Text(item.delayString)
+                                            }
+                                        }.font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Image(systemName: openedGroup == group.tag ? "chevron.up" : "chevron.right")
+                                        .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                            if openedGroup == group.tag {
+                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                                    ForEach(group.items, id: \\.tag) { item in
+                                        GroupItemView(groupTag: group.tag, selectable: group.selectable, isSelected: group.selected == item.tag, item: item)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(16)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+                    }
+                }
+            }.padding(16)
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    for group in viewModel.groups { viewModel.performGroupURLTest(group.tag) }
+                } label: { Image(systemName: "speedometer") }
+                .accessibilityLabel("延迟测试")
+                .disabled(!environments.commandClient.isConnected || viewModel.groups.isEmpty || !viewModel.testingGroups.isEmpty)
+            }
+        }
+        .onAppear { environments.connect() }
+    }
+    #endif
+}
+'''
+    return s
+edit("ApplicationLibrary/Views/Groups/GroupListView.swift", groups)
+
+def profiles(s):
+    s=one(s,"import Library\n","import Library\nimport NetworkExtension\n")
+    return s+'''
+
+#if os(iOS)
+@MainActor
+public struct MinimalSubscriptionsView: View {
+    @EnvironmentModel private var environments: ExtensionEnvironments
+    @StateModel private var coordinator = DashboardViewModel()
+    @StateModel private var overview = OverviewViewModel()
+    @State private var showNew = false
+    @State private var editProfile: Profile?
+    @State private var working = false
+    @State private var failure: AlertState?
+    private let accent = Color(red: 0.52, green: 0.42, blue: 0.68)
+    public init() {}
+
+    public var body: some View {
+        WithPerceptionTracking {
+            List {
+                if coordinator.profileList.isEmpty {
+                    Text("暂无配置").foregroundStyle(.secondary)
+                }
+                ForEach(coordinator.profileList) { item in
+                    HStack(spacing: 12) {
+                        Button { select(item) } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: item.type == .remote ? "cloud" : "doc.text")
+                                    .font(.title3).foregroundStyle(accent)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(item.name).font(.headline).foregroundStyle(.primary)
+                                    HStack(spacing: 6) {
+                                        Text(item.type == .remote ? "远程" : "本地")
+                                        if item.type == .remote, let date = item.lastUpdated {
+                                            Text(date, style: .relative)
+                                        }
+                                    }.font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if coordinator.selectedProfileID == item.id {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(accent)
+                                }
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        Button { editProfile = item.origin } label: {
+                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        }.buttonStyle(.borderless).accessibilityLabel("编辑配置")
+                    }
+                    .padding(.vertical, 9)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button(role: .destructive) { delete(item) } label: { Label("删除", systemImage: "trash") }
+                    }
+                    .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                        if item.type == .remote {
+                            Button { update([item]) } label: { Label("更新", systemImage: "arrow.clockwise") }.tint(accent)
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .disabled(working || overview.reasserting)
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { showNew = true } label: { Image(systemName: "plus") }.accessibilityLabel("新建配置")
+                    Button {
+                        update(coordinator.profileList.filter { $0.type == .remote })
+                    } label: {
+                        if working { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                    }
+                    .accessibilityLabel("更新订阅")
+                    .disabled(working || !coordinator.profileList.contains { $0.type == .remote })
+                }
+            }
+            .sheet(isPresented: $showNew, onDismiss: { reload() }) {
+                NavigationStackCompat {
+                    NewProfileMenuView(onComplete: { showNew = false })
+                        .environmentModel(environments)
+                }
+            }
+            .sheet(item: $editProfile, onDismiss: { reload() }) { item in
+                NavigationSheet(title: "Edit Profile") {
+                    EditProfileView().environmentModel(item).environmentModel(environments)
+                }
+            }
+            .alert($failure)
+            .alert($overview.alert)
+            .alert($coordinator.alert)
+            .onReceive(environments.profileUpdate) { _ in reload() }
+            .onReceive(environments.selectedProfileUpdate) { _ in reload() }
+            .task {
+                coordinator.setEnvironments(environments)
+                await coordinator.reload()
+            }
+        }
+    }
+
+    private func reload() {
+        Task { await coordinator.reload() }
+    }
+
+    private func select(_ item: ProfilePreview) {
+        guard !working, item.id != coordinator.selectedProfileID else { return }
+        working = true
+        Task {
+            defer { working = false }
+            if let profile = environments.extensionProfile {
+                overview.reasserting = true
+                await overview.switchProfile(item.id, profile: profile, environments: environments)
+            } else {
+                await SharedPreferences.selectedProfileID.set(item.id)
+                environments.selectedProfileUpdate.send()
+            }
+            await coordinator.reload()
+        }
+    }
+
+    private func update(_ items: [ProfilePreview]) {
+        guard !working else { return }
+        working = true
+        Task {
+            defer { working = false }
+            for item in items {
+                do {
+                    try await item.origin.updateRemoteProfile()
+                } catch {
+                    failure = AlertState(action: "update remote profile", error: error)
+                    break
+                }
+            }
+            environments.profileUpdate.send()
+            await coordinator.reload()
+        }
+    }
+
+    private func delete(_ item: ProfilePreview) {
+        guard !working else { return }
+        if item.id == coordinator.selectedProfileID,
+           let profile = environments.extensionProfile, profile.status.isConnected {
+            failure = AlertState(errorMessage: "请先断开连接或切换配置")
+            return
+        }
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                try await ProfileManager.delete(item.origin)
+                environments.profileUpdate.send()
+                await coordinator.reload()
+            } catch {
+                failure = AlertState(action: "delete profile", error: error)
+            }
+        }
+    }
+}
+#endif
+'''
+edit("ApplicationLibrary/Views/Dashboard/Cards/ProfilePickerSheet.swift", profiles)
+print("AnywhereX minimal interface applied")
