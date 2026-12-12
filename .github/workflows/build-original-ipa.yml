@@ -1,0 +1,46 @@
+name: Build original Anywhere IPA
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/build-original-ipa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Checkout unchanged upstream
+        uses: actions/checkout@v4
+        with:
+          repository: NodePassProject/Anywhere
+          ref: 8b1ec05bc5e0e2d4e477d9aced0b9832bbeff61d
+          path: upstream
+          persist-credentials: false
+          submodules: recursive
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          xcodebuild -version
+      - name: Compile device app (no tests)
+        working-directory: upstream
+        run: |
+          set -o pipefail
+          xcodebuild -project Anywhere.xcodeproj -scheme Anywhere -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/AnywhereBuild" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee "$RUNNER_TEMP/build.log"
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/package/Payload" "$RUNNER_TEMP/output"
+          ditto "$RUNNER_TEMP/AnywhereBuild/Build/Products/Release-iphoneos/Anywhere.app" "$RUNNER_TEMP/package/Payload/Anywhere.app"
+          cd "$RUNNER_TEMP/package"
+          ditto -c -k --sequesterRsrc Payload "$RUNNER_TEMP/output/Anywhere-original-8b1ec05b-unsigned.ipa"
+          cd "$RUNNER_TEMP/output"
+          shasum -a 256 *.ipa > SHA256SUMS.txt
+          printf '%s\n' 'https://github.com/NodePassProject/Anywhere/tree/8b1ec05bc5e0e2d4e477d9aced0b9832bbeff61d' > UPSTREAM.txt
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Anywhere-original-8b1ec05b-unsigned
+          path: ${{ runner.temp }}/output/
+          if-no-files-found: error
+          retention-days: 14
