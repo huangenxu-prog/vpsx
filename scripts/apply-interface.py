@@ -467,3 +467,32 @@ public struct MinimalSubscriptionsView: View {
 '''
 edit("ApplicationLibrary/Views/Dashboard/Cards/ProfilePickerSheet.swift", profiles)
 print("AnywhereX minimal interface applied")
+
+
+# User-approved AnywhereX purple cube/orbit icon. Keep the upstream product
+# filename, URL schemes, entitlements and signing settings unchanged.
+import json
+import subprocess
+
+icon_source = Path("assets/AnywhereX-AppIcon.jpg").resolve()
+icon_set = root / "SFI/Assets.xcassets/AppIcon.appiconset"
+assert icon_source.is_file(), "Missing approved icon"
+assert icon_set.is_dir(), "Missing SFI app icon asset catalog"
+subprocess.run([
+    "sips", "-s", "format", "png", "-z", "1024", "1024",
+    str(icon_source), "--out", str(icon_set / "1024.png")
+], check=True)
+# Use the same brand in every system appearance, letting iOS apply tinting.
+for filename in ("1024-dark.png", "1024-tinted.png"):
+    (icon_set / filename).unlink(missing_ok=True)
+(icon_set / "Contents.json").write_text(json.dumps({
+    "images": [{"filename": "1024.png", "idiom": "universal",
+                "platform": "ios", "size": "1024x1024"}],
+    "info": {"author": "xcode", "version": 1}
+}, indent=2) + "\n")
+project = root / "sing-box.xcodeproj/project.pbxproj"
+project_text = project.read_text()
+old_name = 'INFOPLIST_KEY_CFBundleDisplayName = "sing-box";'
+assert project_text.count(old_name) == 2, "Unexpected display name settings"
+project.write_text(project_text.replace(old_name, 'INFOPLIST_KEY_CFBundleDisplayName = AnywhereX;'))
+print("AnywhereX app icon and home-screen display name applied")
