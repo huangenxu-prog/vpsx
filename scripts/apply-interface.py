@@ -491,3 +491,9 @@ for filename in ("1024-dark.png", "1024-tinted.png"):
     "info": {"author": "xcode", "version": 1}
 }, indent=2) + "\n")
 print("Approved app icon applied; original display name preserved")
+
+# Confirmed launch crash (matching dSYM): FilePath.sharedDirectory force-unwrap.
+# Keep this client's database, configs and command socket separate from the old client.
+edit("Library/Shared/FilePath.swift", lambda s: one(s, "        public static let sharedDirectory = defaultSharedDirectory!", "        // Keep this app's data separate from the existing client.\n        public static var hasSharedContainer: Bool { defaultSharedDirectory != nil }\n        public static let sharedDirectory: URL = {\n            let base: URL\n            if let container = defaultSharedDirectory {\n                base = container\n            } else {\n                base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first\n                    ?? FileManager.default.temporaryDirectory\n                NSLog(\"[sing-box] App Group container unavailable: %@\", groupName)\n            }\n            let directory = base.appendingPathComponent(packageName, isDirectory: true)\n            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)\n            return directory\n        }()"))
+edit("Library/Network/ExtensionProfile.swift", lambda s: one(s, "        guard let manager else { return }\n        try await fetchProfile()", "        guard let manager else { return }\n        #if os(iOS)\n        guard FilePath.hasSharedContainer else {\n            throw NSError(domain: \"ExtensionProfile\", code: -1, userInfo: [\n                NSLocalizedDescriptionKey: \"App Group container unavailable: \\(FilePath.groupName). Check signing entitlements.\"\n            ])\n        }\n        #endif\n        try await fetchProfile()"))
+print("iOS shared directory startup fix applied")

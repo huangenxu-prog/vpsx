@@ -6,7 +6,7 @@ SCHEME="${2:-SFI}"
 
 # Keep the bundle IDs, Info.plist values and signing entitlements aligned.
 BASE_PACKAGE_IDENTIFIER="${BASE_PACKAGE_IDENTIFIER:-com.huangenxu.anywherex}"
-APP_GROUP_IDENTIFIER="${APP_GROUP_IDENTIFIER:-group.${BASE_PACKAGE_IDENTIFIER}}"
+APP_GROUP_IDENTIFIER="${APP_GROUP_IDENTIFIER:-group.2V688SXB74.3oyGlI}"
 
 PROJECT_DIR="$(cd "$PROJECT_DIR" && pwd)"
 OUTPUT_DIR="$GITHUB_WORKSPACE/output"
@@ -112,9 +112,8 @@ for source, filename in targets.items():
     "- WidgetExtension.appex.entitlements.plist -> matching WidgetExtension.appex, if present\n"
     "- FileProviderExtension.appex.entitlements.plist -> matching FileProviderExtension.appex, if present\n\n"
     "The provisioning profile used for signing must authorize the App Group and Network Extension\n"
-    "capabilities. Info.plist values alone do not grant these capabilities. The app's FilePath\n"
-    "initialization force-unwraps the App Group container URL, so a missing App Group entitlement\n"
-    "can cause an immediate launch crash.\n"
+    "capabilities. Info.plist values alone do not grant these capabilities. The app uses a\n"
+    "separate local directory if the group is unavailable, but VPN start requires the shared group.\n"
 )
 
 (out_dir / "signing-summary.txt").write_text(

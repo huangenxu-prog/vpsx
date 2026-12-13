@@ -16,7 +16,7 @@ on:
         description: App Group authorized by signing profile
         required: true
         type: string
-        default: group.com.huangenxu.anywherex
+        default: group.2V688SXB74.3oyGlI
 permissions:
   contents: read
 jobs:
@@ -66,7 +66,7 @@ jobs:
       - name: Archive unsigned iOS IPA (no tests)
         env:
           BASE_PACKAGE_IDENTIFIER: ${{ inputs.base_package_identifier || 'com.huangenxu.anywherex' }}
-          APP_GROUP_IDENTIFIER: ${{ inputs.app_group_identifier || 'group.com.huangenxu.anywherex' }}
+          APP_GROUP_IDENTIFIER: ${{ inputs.app_group_identifier || 'group.2V688SXB74.3oyGlI' }}
         run: |
           chmod +x scripts/build-unsigned-ipa.sh
           ./scripts/build-unsigned-ipa.sh sing-box-for-apple SFI
