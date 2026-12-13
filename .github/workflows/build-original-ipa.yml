@@ -38,6 +38,11 @@ jobs:
           git init sing-box
           git -C sing-box fetch --depth 1 https://github.com/SagerNet/sing-box.git f2f39e661e5cdc0afa08e5b5a35a2b8a0b736798
           git -C sing-box checkout --detach FETCH_HEAD
+          # Fetch the actual release tag so upstream ReadTag() can resolve
+          # the version injected into Libbox by its own linker flags.
+          git -C sing-box fetch --depth 1 https://github.com/SagerNet/sing-box.git refs/tags/v1.15.0-beta.1:refs/tags/v1.15.0-beta.1
+          test "$(git -C sing-box rev-parse 'refs/tags/v1.15.0-beta.1^{commit}')" = f2f39e661e5cdc0afa08e5b5a35a2b8a0b736798
+          test "$(git -C sing-box describe --tags --exact-match HEAD)" = v1.15.0-beta.1
           git init sing-box-for-apple
           git -C sing-box-for-apple remote add origin https://github.com/SagerNet/sing-box-for-apple.git
           git -C sing-box-for-apple fetch --depth 1 origin 00bfe02b2529275b349a2e74f8fff9e672ecfb81
