@@ -55,6 +55,57 @@ jobs:
         with:
           go-version-file: sing-box/go.mod
           cache-dependency-path: sing-box/go.sum
+      - name: Reproduce and repair WebSocket query handling
+        working-directory: sing-box
+        run: |
+          set -euo pipefail
+          cp ../scripts/ws-query-regression_test.go transport/v2raywebsocket/vpsx_query_regression_test.go
+          gofmt -w transport/v2raywebsocket/vpsx_query_regression_test.go
+          if go test ./transport/v2raywebsocket -run '^TestShallowWSQueryHandshake        working-directory: sing-box
+        run: |
+          go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.12
+          go install github.com/sagernet/gomobile/cmd/gobind@v0.1.12
+      - name: Compile upstream Libbox
+        working-directory: sing-box
+        run: go run ./cmd/internal/build_libbox -target apple -platform ios
+      - name: Archive unsigned iOS IPA (no tests)
+        env:
+          BASE_PACKAGE_IDENTIFIER: ${{ inputs.base_package_identifier || 'com.huangenxu.anywherex' }}
+          APP_GROUP_IDENTIFIER: ${{ inputs.app_group_identifier || 'group.com.huangenxu.anywherex' }}
+        run: |
+          chmod +x scripts/build-unsigned-ipa.sh
+          ./scripts/build-unsigned-ipa.sh sing-box-for-apple SFI
+          mv output/sing-box-unsigned.ipa output/AnywhereX-1.15.0-beta.1-unsigned.ipa
+          (cd output && shasum -a 256 *.ipa > SHA256SUMS.txt)
+          printf '%s\n' 'core=f2f39e661e5cdc0afa08e5b5a35a2b8a0b736798' 'apple=00bfe02b2529275b349a2e74f8fff9e672ecfb81' "builder=$GITHUB_SHA" > output/SOURCES.txt
+      - name: Verify pruned IPA inventory
+        run: python3 scripts/verify-pruned-ipa.py output/AnywhereX-1.15.0-beta.1-unsigned.ipa output/diagnostics/ipa-inventory.json
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnywhereX-1.15.0-beta.1-unsigned
+          path: |
+            output/*.ipa
+            output/*.txt
+            output/signing-entitlements/**
+            output/diagnostics/**
+          if-no-files-found: error
+          retention-days: 90
+
+# Rebuild approved icon-only revision; preserve upstream display name.
+ -count=1 -timeout=90s > /tmp/ws-query-before.log 2>&1; then
+            cat /tmp/ws-query-before.log
+            echo 'Original core did not reproduce the known defect'
+            exit 1
+          fi
+          cat /tmp/ws-query-before.log
+          grep -q WS_QUERY_MISMATCH /tmp/ws-query-before.log
+          python3 ../scripts/patch-ws-query.py
+          gofmt -w transport/v2raywebsocket/client.go
+          go test ./transport/v2raywebsocket -run '^TestShallowWSQuery' -count=1 -v -timeout=90s
+          git diff --check
+          test "$(git diff --name-only)" = transport/v2raywebsocket/client.go
+          echo WS_QUERY_REGRESSION_OK
       - name: Install pinned gomobile
         working-directory: sing-box
         run: |

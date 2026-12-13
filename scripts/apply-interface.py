@@ -553,3 +553,110 @@ print("VPSX_CLIENT_PRUNE_STAGE1: removed legacy SFI navigation, terminal startup
 exec(compile(Path("scripts/prune-ios-client.py").read_text(), "scripts/prune-ios-client.py", "exec"))
 
 exec(compile(Path("scripts/prune-legacy-ui.py").read_text(), "scripts/prune-legacy-ui.py", "exec"))
+
+# Fix first-attempt import lifecycle, retaining the copy picker and upstream
+# validation. A selected JSON file changes the form directly, not through a
+# second SwiftUI dismissal callback that can race the document-picker delegate.
+edit("ApplicationLibrary/Views/Profile/NewProfileMenuView.swift", lambda s: one(s, """                    copiedFileResult = result
+                    showFileImporter = false
+""", """                    if let result, case let .success(file) = result,
+                       file.url.pathExtension.lowercased() != "bpf" {
+                        copiedFileResult = nil
+                        showFileImporter = false
+                        handleCopiedFile(result)
+                    } else {
+                        copiedFileResult = result
+                        showFileImporter = false
+                    }
+"""))
+# A picker on the creation form only updates inline fields, so do it directly.
+edit("ApplicationLibrary/Views/Profile/NewProfileView.swift", lambda s: one(s, """                .sheet(isPresented: $viewModel.pickerPresented, onDismiss: {
+                    guard let result = copiedFileResult else { return }
+                    copiedFileResult = nil
+                    do {
+                        let file = try result.get()
+                        guard let text = String(data: file.data, encoding: .utf8) else {
+                            throw CocoaError(.fileReadInapplicableStringEncoding)
+                        }
+                        viewModel.fileURL = file.url
+                        viewModel.fileContent = text
+                    } catch {
+                        viewModel.fileURL = nil
+                        viewModel.fileContent = nil
+                        viewModel.alert = AlertState(action: "read imported profile file", error: error)
+                    }
+                }) {
+                    VPSXCopyPicker(contentTypes: [.json, .data], onResult: { result in
+                        copiedFileResult = result
+                        viewModel.pickerPresented = false
+                    })
+                }
+""", """                .sheet(isPresented: $viewModel.pickerPresented) {
+                    VPSXCopyPicker(contentTypes: [.json, .data], onResult: { result in
+                        viewModel.pickerPresented = false
+                        guard let result else { return }
+                        do {
+                            let file = try result.get()
+                            guard let text = String(data: file.data, encoding: .utf8) else {
+                                throw CocoaError(.fileReadInapplicableStringEncoding)
+                            }
+                            viewModel.fileURL = file.url
+                            viewModel.fileContent = text
+                        } catch {
+                            viewModel.fileURL = nil
+                            viewModel.fileContent = nil
+                            viewModel.alert = AlertState(action: "read imported profile file", error: error)
+                        }
+                    })
+                }
+"""))
+edit("ApplicationLibrary/Views/Profile/NewProfileView.swift", lambda s: one(s, """    #if os(iOS)
+    @State private var copiedFileResult: Result<VPSXCopiedProfileFile, Error>?
+    #endif
+""", ""))
+# Exactly one completion owner: the parent closes its creation sheet when
+# onSuccess is supplied, otherwise the view model uses the native DismissAction.
+edit("ApplicationLibrary/Views/Profile/NewProfileView.swift", lambda s: one(s, """        #if os(tvOS)
+            onSuccess == nil
+        #else
+            true
+        #endif
+""", """        onSuccess == nil
+"""))
+edit("ApplicationLibrary/Views/Profile/NewProfileView.swift", lambda s: one(s, """                .onChangeCompat(of: viewModel.createSucceeded) { newValue in
+                    if newValue, ownsDismiss {
+                        dismiss()
+                    }
+                }
+""", ""))
+# Guard the delegate from sending duplicate selection/cancel events.
+edit("ApplicationLibrary/Views/Profile/NewProfileView.swift", lambda s: one(s, """        let onResult: (Result<VPSXCopiedProfileFile, Error>?) -> Void
+
+        init(onResult:""", """        let onResult: (Result<VPSXCopiedProfileFile, Error>?) -> Void
+        private var delivered = false
+
+        private func deliver(_ result: Result<VPSXCopiedProfileFile, Error>?) {
+            guard !delivered else { return }
+            delivered = true
+            onResult(result)
+        }
+
+        init(onResult:"""))
+edit("ApplicationLibrary/Views/Profile/NewProfileView.swift", lambda s: one(s, """                onResult(nil)
+                return
+""", """                deliver(nil)
+                return
+"""))
+edit("ApplicationLibrary/Views/Profile/NewProfileView.swift", lambda s: one(s, """                onResult(.success(VPSXCopiedProfileFile(url: url, data: data)))
+            } catch {
+                onResult(.failure(error))
+""", """                deliver(.success(VPSXCopiedProfileFile(url: url, data: data)))
+            } catch {
+                deliver(.failure(error))
+"""))
+edit("ApplicationLibrary/Views/Profile/NewProfileView.swift", lambda s: one(s, """        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onResult(nil)
+""", """        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            deliver(nil)
+"""))
+print("VPSX_IMPORT_LIFECYCLE_APPLIED")
