@@ -499,3 +499,8 @@ edit("Library/Network/ExtensionProfile.swift", lambda s: one(s, "        guard l
 edit("Library/Network/ExtensionProfile.swift", lambda s: one(s, "        let profileID = await SharedPreferences.selectedProfileID.get()\n        guard let profile = try await ProfileManager.get(profileID) else {", "        #if os(iOS)\n        options[\"appGroupID\"] = NSString(string: FilePath.groupName)\n        #endif\n        let profileID = await SharedPreferences.selectedProfileID.get()\n        guard let profile = try await ProfileManager.get(profileID) else {"))
 edit("Library/Network/ExtensionProvider.swift", lambda s: one(s, "    override open func startTunnel(options startOptions: [String: NSObject]?) async throws {\n        let basePath: String", "    override open func startTunnel(options startOptions: [String: NSObject]?) async throws {\n        #if os(iOS)\n        guard FilePath.hasSharedContainer else {\n            throw ExtensionStartupError(\"(packet-tunnel) signing has no accessible App Group\")\n        }\n        if let expected = startOptions?[\"appGroupID\"] as? String, expected != FilePath.groupName {\n            throw ExtensionStartupError(\"(packet-tunnel) App Group differs between app and extension\")\n        }\n        #endif\n        let basePath: String"))
 print("Dynamic App Group and tunnel consistency checks applied")
+
+# This unsigned IPA is for personal sideloading, not App Store distribution.
+# Keep Release optimization and ordinary Network Extension permissions.
+edit("Library/Shared/Variant.swift", lambda s: one(s, "#if os(macOS) || DEBUG || JAILBREAK || TESTFLIGHT", "#if os(macOS) || DEBUG || JAILBREAK || TESTFLIGHT || (os(iOS) && VPSX_SIDELOAD)"))
+print("Personal sideload distribution condition applied")

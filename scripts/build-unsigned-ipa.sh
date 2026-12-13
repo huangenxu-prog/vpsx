@@ -33,6 +33,7 @@ xcodebuild archive \
     -derivedDataPath "$BUILD_DIR/DerivedData" \
     -skipPackagePluginValidation \
     -skipMacroValidation \
+    OTHER_SWIFT_FLAGS='$(inherited) -D VPSX_SIDELOAD' \
     BASE_PACKAGE_IDENTIFIER="$BASE_PACKAGE_IDENTIFIER" \
     APP_GROUP_IDENTIFIER="$APP_GROUP_IDENTIFIER" \
     CODE_SIGNING_ALLOWED=NO \
