@@ -9,3 +9,7 @@ User-approved: no bottom tabs; one power control, configuration manager and diag
 Validation: static source-anchor checks; CI and real device acceptance pending.
 
 Follow-up: retain the upstream external remote-subscription import sheet on the new root and capture only a node tag in the background command closure. Supersedes the initial UI build.
+
+## Unified iOS appearance
+
+Replace repeated custom purple colors with the native AccentColor asset (light: 0.52/0.42/0.68; dark: 0.72/0.64/0.85). Apply tint at the app root so sheets, navigation, configuration editor, settings and controls inherit it. Match explicit UIKit filter-button tints in logs and current connections. Keep system neutral backgrounds, adaptive text contrast, semantic error/warning/connection and log-level colors, and all existing interactions. No core, icon, bundle ID or signing changes. Source anchors checked against the pinned upstream. Compilation and device appearance remain unverified.
