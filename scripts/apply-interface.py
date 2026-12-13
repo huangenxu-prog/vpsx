@@ -492,7 +492,8 @@ for filename in ("1024-dark.png", "1024-tinted.png"):
 }, indent=2) + "\n")
 project = root / "sing-box.xcodeproj/project.pbxproj"
 project_text = project.read_text()
-old_name = 'INFOPLIST_KEY_CFBundleDisplayName = "sing-box";'
-assert project_text.count(old_name) == 2, "Unexpected display name settings"
-project.write_text(project_text.replace(old_name, 'INFOPLIST_KEY_CFBundleDisplayName = AnywhereX;'))
+old_name = "INFOPLIST_FILE = SFI/Info.plist;\n\t\t\t\tINFOPLIST_KEY_CFBundleDisplayName = \"sing-box\";"
+new_name = "INFOPLIST_FILE = SFI/Info.plist;\n\t\t\t\tINFOPLIST_KEY_CFBundleDisplayName = AnywhereX;"
+assert project_text.count(old_name) == 2, "Unexpected SFI display name settings"
+project.write_text(project_text.replace(old_name, new_name))
 print("AnywhereX app icon and home-screen display name applied")
