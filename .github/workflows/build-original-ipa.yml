@@ -45,7 +45,7 @@ jobs:
           git -C sing-box-for-apple submodule update --init --recursive
           git -C sing-box rev-parse HEAD
           git -C sing-box-for-apple rev-parse HEAD
-      - name: Apply three-tab interface
+      - name: Apply single-screen interface and client pruning
         run: python3 scripts/apply-interface.py
       - name: Resolve Apple package dependencies
         working-directory: sing-box-for-apple
@@ -73,6 +73,8 @@ jobs:
           mv output/sing-box-unsigned.ipa output/AnywhereX-1.15.0-beta.1-unsigned.ipa
           (cd output && shasum -a 256 *.ipa > SHA256SUMS.txt)
           printf '%s\n' 'core=f2f39e661e5cdc0afa08e5b5a35a2b8a0b736798' 'apple=00bfe02b2529275b349a2e74f8fff9e672ecfb81' "builder=$GITHUB_SHA" > output/SOURCES.txt
+      - name: Verify pruned IPA inventory
+        run: python3 scripts/verify-pruned-ipa.py output/AnywhereX-1.15.0-beta.1-unsigned.ipa output/diagnostics/ipa-inventory.json
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
