@@ -21,12 +21,6 @@ xcodebuild -resolvePackageDependencies \
     -project sing-box.xcodeproj \
     -scheme "$SCHEME"
 
-echo "Cleaning..."
-xcodebuild clean \
-    -project sing-box.xcodeproj \
-    -scheme "$SCHEME" \
-    -derivedDataPath "$BUILD_DIR/DerivedData"
-
 echo "Archiving..."
 set -o pipefail
 
@@ -38,6 +32,7 @@ xcodebuild archive \
     -archivePath "$BUILD_DIR/SFI.xcarchive" \
     -derivedDataPath "$BUILD_DIR/DerivedData" \
     -skipPackagePluginValidation \
+    -skipMacroValidation \
     BASE_PACKAGE_IDENTIFIER="$BASE_PACKAGE_IDENTIFIER" \
     APP_GROUP_IDENTIFIER="$APP_GROUP_IDENTIFIER" \
     CODE_SIGNING_ALLOWED=NO \
