@@ -84,3 +84,5 @@ jobs:
             output/diagnostics/**
           if-no-files-found: error
           retention-days: 90
+
+# Rebuild approved icon-only revision; preserve upstream display name.
